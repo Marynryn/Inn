@@ -464,7 +464,7 @@ function pawnStyle(slot: number) {
     left: `${cell.x}%`,
     // Старт — не кружок, а место у таверны под самым краем карты: там метки
     // ставим ниже, иначе головки срезал бы край.
-    top: at === 0 ? `calc(${cell.y}% + 22px)` : `${cell.y}%`,
+    top: at === 0 ? `calc(${cell.y}% + 22px + var(--pawn-lift))` : `${cell.y}%`,
     "--dx": mates.indexOf(slot) - (mates.length - 1) / 2,
     "--dy": 0,
   };
@@ -1575,7 +1575,7 @@ useHead({
 .legend-cell .cell-skill {
   width: 7px;
   height: 7px;
-  top: -4px;
+  bottom: -4px;
   right: -4px;
 }
 
@@ -1673,6 +1673,9 @@ useHead({
   --pawn-head: 34px;
   /* Угол квадрата, повёрнутого на 45°, дальше от центра в √2 раз. */
   --pawn-tip: calc(var(--pawn-head) * 0.707);
+  /* Кончиком — на верхний край кружка клетки, а не в центр: номер клетки
+     остаётся виден. Почти половина кружка (.cell — clamp(24px, 4.2vw, 38px)). */
+  --pawn-lift: clamp(10px, 1.76vw, 16px);
   position: absolute;
   display: grid;
   place-items: center;
@@ -1680,7 +1683,10 @@ useHead({
   height: var(--pawn-head);
   transform: translate(
     calc(-50% + var(--dx) * var(--pawn-off)),
-    calc(-50% - var(--pawn-tip) + var(--dy) * var(--pawn-off) * 0.5)
+    calc(
+      -50% - var(--pawn-tip) - var(--pawn-lift) + var(--dy) * var(--pawn-off) *
+        0.5
+    )
   );
   transition:
     left 0.2s ease,
@@ -1749,10 +1755,12 @@ useHead({
   overflow: visible;
 }
 
+/* Ромбик — в нижнем углу: на верхний край клетки опирается кончик фишки, и
+   там его закрывало. */
 .cell-skill {
   position: absolute;
-  top: -3px;
-  right: -3px;
+  bottom: 3px;
+  right: -4px;
   width: 9px;
   height: 9px;
   background: var(--gold);
@@ -1895,6 +1903,7 @@ useHead({
   .map--dense .pawn {
     --pawn-off: 22px;
     --pawn-head: 30px;
+    --pawn-lift: clamp(8px, 1.5vw, 14px);
   }
   .map--dense .pawn :deep(.ua) {
     --ua-size: 22px !important;
