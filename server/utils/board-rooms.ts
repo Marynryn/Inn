@@ -642,11 +642,18 @@ function moveHunters(ctx: Ctx) {
     const from = h.at;
     let to: number;
     if (def.kind === "fae") {
-      // Феи садятся то к кому-нибудь, то просто так — угадать нельзя.
-      to =
-        randomInt(2) === 0
-          ? prey[randomInt(prey.length)]!.pos
-          : randomInt(lo, hi + 1);
+      // Феи садятся то к кому-нибудь, то просто так — угадать нельзя. Только
+      // не на ту же клетку, что в прошлый круг: к игроку, который стоит на
+      // месте (пропускает ход), они садились снова и снова — будто
+      // прицепились.
+      const others = prey.filter((s) => s.pos !== from);
+      if (randomInt(2) === 0 && others.length) {
+        to = others[randomInt(others.length)]!.pos;
+      } else {
+        // Любая клетка участка, кроме той, где сидят: сдвиг пропускает её.
+        to = randomInt(lo, hi);
+        if (to >= from) to++;
+      }
     } else {
       // Скиннер и Торен бросают свой кубик и проходят ровно столько к
       // ближайшему игроку — вперёд или назад. Могут и проскочить: ловят,
