@@ -54,6 +54,8 @@ const reelOpen = ref(false);
 // счёт, пока он открыт.
 type BoardInvite = {
   code: string;
+  /** Название карты: «Том 1», «Тома 2–3». У стола колоды его нет. */
+  map?: string;
   host: string | null;
   players: number;
   max: number;
@@ -454,7 +456,9 @@ onUnmounted(() => {
               <span class="item-text">
                 <span class="item-top"><b>Ищут игрока за стол</b></span>
                 <span class="item-body">
-                  Настольная игра по первому тому<template v-if="board.host"
+                  Настольная игра<template v-if="board.map"
+                    >, {{ board.map.toLowerCase() }}</template
+                  ><template v-if="board.host"
                     >, накрывает {{ board.host }}</template
                   >. За столом {{ board.players }} из {{ board.max }}.
                 </span>
