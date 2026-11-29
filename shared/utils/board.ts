@@ -526,7 +526,6 @@ export const BOARD_MAPS: Record<BoardMapId, BoardMap> = {
       },
     ],
     skills: ["double", "danger", "minotaur", "fare"],
-    adminOnly: true,
   },
 };
 
