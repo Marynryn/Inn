@@ -50,9 +50,9 @@ export default defineEventHandler(async (event) => {
     // Фигурка у имени — так же: надетая и из чего выбирать.
     figure: figureById(user.figure),
     figures: await wearableFigures(user.id, user.role === "admin"),
-    // Титул с ёлки: надетый (и скрытый тоже — его можно вернуть), скрыт ли,
-    // привязан ли — взятый сегодня снимается завтра — и что сейчас с ивентом:
-    // идёт (снятый пропадает) или закончился (скрыть и вернуть можно всегда).
+    // Титул с ёлки: надетый (и снятый тоже — его можно надеть обратно), снят
+    // ли, привязан ли — взятый сегодня снимается завтра — и что сейчас с
+    // ивентом: идёт или закончился (тогда снять и надеть можно всегда).
     title: await titleById(user.titleId),
     titleHidden: user.titleHidden,
     titleLockedId: (await isFreshTitle(user.titleId)) ? user.titleId : null,

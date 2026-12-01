@@ -24,12 +24,12 @@ type Profile = {
   figure: NameFigure | null;
   figures: OwnedFigure[];
   title: NameTitle | null;
-  /** После ивента титул можно скрыть у имени и вернуть. */
+  /** Титул снят в профиле: он остаётся, но у имени его не видно. */
   titleHidden: boolean;
   /** Титул, выигранный сегодня: до полуночи его не снять и не сменить. */
   titleLockedId: number | null;
-  /** event — ивент идёт (снятый пропадает), ended — закончился (скрыть и
-   *  вернуть можно всегда), null — титулов сейчас не видно. */
+  /** event — ивент идёт (свежий не снять до полуночи), ended — закончился (снять и
+   *  надеть можно всегда), null — титулов сейчас не видно. */
   titleSeason: "event" | "ended" | null;
   hasPassword: boolean;
   providers: ("google" | "telegram")[];
@@ -206,20 +206,25 @@ const grantFigureToSelf = async () => {
 };
 
 // ── Титул с ёлки ───────────────────────────────
-// Пока ивент идёт, здесь титул только снимают — насовсем: прежний назад не
-// надеть, новые берут у ёлки; взятый сегодня держится до полуночи. После
-// ивента титул остаётся с человеком: его скрывают у имени и возвращают.
+// Титул не удаляют, а снимают и надевают обратно: снятый остаётся у
+// человека, только у имени его не видно. Пока ивент идёт, взятый сегодня
+// держится до полуночи — кнопка «Снять» появляется со следующих суток.
 const titleSeason = computed(() => profile.value?.titleSeason ?? null);
-const titleLocked = computed(() => profile.value?.titleLockedId ?? null);
+const titleLocked = computed(
+  () =>
+    titleSeason.value === "event" &&
+    !profile.value?.titleHidden &&
+    Boolean(profile.value?.titleLockedId),
+);
 const titleBusy = ref(false);
 const titleError = ref("");
 
-const saveTitle = async (field: "titleId" | "titleHidden", value: string) => {
+const toggleTitleHidden = async () => {
   titleBusy.value = true;
   titleError.value = "";
   try {
     const form = new FormData();
-    form.append(field, value);
+    form.append("titleHidden", profile.value?.titleHidden ? "0" : "1");
     await $fetch("/api/profile", { method: "PUT", body: form });
     await refresh();
   } catch (e: any) {
@@ -228,14 +233,6 @@ const saveTitle = async (field: "titleId" | "titleHidden", value: string) => {
     titleBusy.value = false;
   }
 };
-
-const removeTitle = () => {
-  if (!confirm("Снять титул насовсем? Назад его не вернуть.")) return;
-  saveTitle("titleId", "");
-};
-
-const toggleTitleHidden = () =>
-  saveTitle("titleHidden", profile.value?.titleHidden ? "0" : "1");
 
 const avatarSrc = computed(
   () => preview.value || profile.value?.avatarUrl || null,
@@ -598,12 +595,13 @@ useHead({
           <h2 class="section-title">Титул</h2>
           <p v-if="titleSeason === 'event'" class="section-note">
             Стоит рядом с именем в комментариях и на твоей странице. Выпадает на
-            новогодней ёлке, и новый можно взять вместо этого. Снятый или
-            сменённый титул пропадает насовсем.
+            новогодней ёлке, и новый можно взять вместо этого — тогда прежний
+            пропадает. Снятый здесь титул остаётся с тобой, его можно надеть
+            обратно.
           </p>
           <p v-else class="section-note">
-            Ивент закончился — титул остаётся с тобой. Его можно скрыть у имени
-            и вернуть когда угодно.
+            Ивент закончился — титул остаётся с тобой. Его можно снять и надеть
+            обратно когда угодно.
           </p>
 
           <div class="title-now">
@@ -613,34 +611,20 @@ useHead({
               ><NameTitle :title="profile.title"
             /></span>
             <button
-              v-if="titleSeason === 'event'"
-              class="btn btn--ghost btn--sm"
-              type="button"
-              :disabled="titleBusy || Boolean(titleLocked)"
-              @click="removeTitle"
-            >
-              Снять насовсем
-            </button>
-            <button
-              v-else
+              v-if="!titleLocked"
               class="btn btn--ghost btn--sm"
               type="button"
               :disabled="titleBusy"
               @click="toggleTitleHidden"
             >
-              {{
-                profile.titleHidden ? "Показывать у имени" : "Скрыть у имени"
-              }}
+              {{ profile.titleHidden ? "Надеть" : "Снять" }}
             </button>
           </div>
-          <p v-if="titleSeason === 'event' && titleLocked" class="section-note">
+          <p v-if="titleLocked" class="section-note">
             Свежий титул носится до полуночи — снять его можно завтра.
           </p>
-          <p
-            v-if="titleSeason === 'ended' && profile.titleHidden"
-            class="section-note"
-          >
-            Сейчас титул скрыт — у имени его никто не видит.
+          <p v-if="profile.titleHidden" class="section-note">
+            Сейчас титул снят — у имени его никто не видит.
           </p>
           <p v-if="titleError" class="err-msg">{{ titleError }}</p>
         </template>
@@ -963,7 +947,7 @@ useHead({
 }
 
 /* Надетый титул — в рамке, как выбранная фигурка. */
-/* Скрытый после ивента — бледнее: он твой, но у имени его не видно. */
+/* Снятый — бледнее: он твой, но у имени его не видно. */
 .title-pick.is-hidden {
   opacity: 0.45;
 }

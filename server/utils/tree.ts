@@ -75,15 +75,15 @@ export async function titlesShownTo(
   );
 }
 
-/** Какой титул показать у имени: надетый, если его не скрыли. */
+/** Какой титул показать у имени: надетый, если его не сняли в профиле. */
 export const shownTitleId = (u: {
   titleId: number | null;
   titleHidden: boolean;
 }): number | null => (u.titleHidden ? null : u.titleId);
 
-/** Что сейчас с титулами у этого человека: идёт ивент (снятый титул
- *  пропадает), ивент закончился (титул можно скрыть и вернуть) или ни то
- *  ни другое. */
+/** Что сейчас с титулами у этого человека: идёт ивент (свежий титул не
+ *  снять до полуночи), ивент закончился (снять и надеть можно всегда) или
+ *  титулов не видно. */
 export async function titleSeason(
   role: string | undefined,
 ): Promise<"event" | "ended" | null> {
@@ -265,8 +265,8 @@ export async function wornTitle(userId: number): Promise<NameTitle | null> {
 
 /**
  * Взять выпавший титул вместо надетого. Только последний выпавший сегодня:
- * вчерашний, не взятый до полуночи, сгорел, а прежние, однажды снятые, назад
- * не надеваются — поменял, значит потерял.
+ * вчерашний, не взятый до полуночи, сгорел, а прежний, сменённый новым, назад
+ * не надевается — поменял, значит потерял.
  *
  * С slot — не целиком, а одно слово из него в свой титул. Тогда сегодняшняя
  * запись сама становится собранным титулом: на доске видно то, что человек
@@ -311,7 +311,9 @@ export async function takeTitle(
   }
   await useDb()
     .update(users)
-    .set({ titleId: fresh.id })
+    // Новый титул берут, чтобы носить: снятый в профиле прежний не делает
+    // снятым и его.
+    .set({ titleId: fresh.id, titleHidden: false })
     .where(eq(users.id, userId));
   return toNameTitle(fresh, await wordBook());
 }
@@ -346,28 +348,6 @@ export async function titleById(
   id: number | null | undefined,
 ): Promise<NameTitle | null> {
   return id ? ((await titlesByIds([id])).get(id) ?? null) : null;
-}
-
-/**
- * Можно ли в профиле поставить такой титул. Из профиля титул только снимают
- * (null) — насовсем; надеть прежний нельзя, новые берут у ёлки. Взятый сегодня
- * держится до полуночи. Вернёт текст ошибки или null, если можно.
- */
-export async function titleWearError(
-  userId: number,
-  titleId: number | null,
-): Promise<string | null> {
-  const [u] = await useDb()
-    .select({ titleId: users.titleId })
-    .from(users)
-    .where(eq(users.id, userId));
-  const worn = u?.titleId ?? null;
-  if (titleId === worn) return null;
-  if (titleId)
-    return "Снятый титул назад не надеть — новый можно вытрясти из ёлки";
-  if (await isFreshTitle(worn))
-    return "Свежий титул носится до полуночи — снять его можно завтра";
-  return null;
 }
 
 /**
