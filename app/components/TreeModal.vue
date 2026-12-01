@@ -22,6 +22,8 @@ import { TREE_HITS, fullTreeTexts } from "#shared/utils/tree";
  */
 // shaken — что-то выпало или взято: панель обновляет свой список титулов.
 const emit = defineEmits<{ close: []; shaken: [] }>();
+// grinch — админ зовёт Гринча из панели: он придёт наверняка.
+const props = defineProps<{ grinch?: boolean }>();
 
 const auth = useAuthStore();
 const treeStore = useTreeStore();
@@ -41,6 +43,7 @@ usePausePage();
 type Phase =
   | "loading"
   | "ready"
+  | "grinch"
   | "dropping"
   | "gifts"
   | "result"
@@ -204,6 +207,7 @@ const jingle = (step: number) => {
 const hit = (dir?: 1 | -1) => {
   if (phase.value !== "ready") return;
   hits.value++;
+  if (hits.value === 1) rollGrinch();
   swayDir = dir ?? (swayDir === 1 ? -1 : 1);
   kick(swayDir, Math.min(2 + hits.value * 1.6, 10));
   dropFlakes();
@@ -236,46 +240,124 @@ const wantCat = () => {
   return Math.random() < CAT_CHANCE;
 };
 
-// Мяу — «Meow», IgnasD, OpenGameArt, CC0 (см. public/tree/LICENSE.txt).
+// Звуки кота и Гринча — файлы из public/tree (откуда — см. LICENSE.txt там).
 // iPhone даёт звуку играть только после касания, причём тому же элементу:
-// поэтому плеер заводится на первом тапе по ёлке, беззвучно, и потом
-// мяукает уже без касания. Android и компьютер пускают и так.
-let meow: HTMLAudioElement | null = null;
-const MEOW_VOLUME = 0.55;
-
-const primeMeow = () => {
-  if (meow) return;
-  meow = new Audio("/tree/cat-meow.wav");
-  meow.preload = "auto";
-  meow.muted = true;
-  meow
-    .play()
-    .then(() => meow?.pause())
-    .catch(() => {})
-    .finally(() => {
-      if (!meow) return;
-      meow.currentTime = 0;
-      meow.muted = false;
-    });
+// поэтому плеер заводится на тапе по ёлке, беззвучно, и потом играет уже
+// без касания. Android и компьютер пускают и так.
+const sound = (src: string, volume: number) => {
+  let el: HTMLAudioElement | null = null;
+  return {
+    prime() {
+      if (el) return;
+      const a = (el = new Audio(src));
+      a.preload = "auto";
+      a.muted = true;
+      a.play()
+        .then(() => a.pause())
+        .catch(() => {})
+        .finally(() => {
+          a.currentTime = 0;
+          a.muted = false;
+        });
+    },
+    play() {
+      if (!el || el.error) el = new Audio(src);
+      el.muted = false;
+      el.volume = volume;
+      el.currentTime = 0;
+      el.play().catch(() => {});
+    },
+  };
 };
 
-const playMeow = () => {
-  if (!meow || meow.error) meow = new Audio("/tree/cat-meow.wav");
-  meow.muted = false;
-  meow.volume = MEOW_VOLUME;
-  meow.currentTime = 0;
-  meow.play().catch(() => {});
-};
+const meow = sound("/tree/cat-meow.wav", 0.55);
+const cackle = sound("/tree/grinch-laugh.wav", 0.6);
 
 const runCat = () => {
   if (!wantCat()) return;
   cat.value = true;
   clearTimeout(catTimer);
   setTimeout(() => {
-    playMeow();
+    meow.play();
     navigator.vibrate?.([30, 40, 30]);
   }, 950);
   catTimer = setTimeout(() => (cat.value = false), 2400);
+};
+
+// ── Гринч ─────────────────────────────────────
+// Так же редко, как кот, но никогда вместе с ним: на последнем ударе вместо
+// подарков прибегает Гринч, сгребает с ёлки все украшения в мешок, хохочет и
+// удирает. Ёлка стоит голая, заголовок перечёркнут — пока окно не закроют и
+// не откроют снова. На сервер ничего не уходит, встряска не тратится.
+// Решается на первом ударе: пока ёлку трясут, его картинки успевают
+// подгрузиться (заранее их не качаем — Гринч редкий). Не в самый первый раз —
+// тогда кот — и не гостю: того в конце зовут войти, это важнее шутки.
+const GRINCH_CHANCE = 0.04;
+const GRINCH_IMAGES = [
+  "/tree/tree-bare.webp",
+  "/tree/thief-sneak.webp",
+  "/tree/thief-laugh.webp",
+  "/tree/thief-run.webp",
+];
+/** Когда украшения уже в мешке и когда Гринч скрылся — от начала сценки. */
+const GRINCH_SWEEP = 1350;
+const GRINCH_CACKLE = 1300;
+const GRINCH_GONE = 3250;
+let grinchComing = false;
+let grinchImages: Promise<unknown> | null = null;
+let grinchTimers: ReturnType<typeof setTimeout>[] = [];
+const grinch = ref(false);
+const bare = ref(false);
+const robbed = ref(false);
+
+const catSeen = () => {
+  try {
+    return Boolean(localStorage.getItem(CAT_KEY));
+  } catch {
+    return true;
+  }
+};
+
+const rollGrinch = () => {
+  grinchComing =
+    Boolean(props.grinch) ||
+    (!calm() &&
+      Boolean(state.value?.me) &&
+      catSeen() &&
+      Math.random() < GRINCH_CHANCE);
+  if (grinchComing)
+    grinchImages ??= Promise.all(
+      GRINCH_IMAGES.map((src) =>
+        Object.assign(new Image(), { src })
+          .decode()
+          .catch(() => {}),
+      ),
+    );
+};
+
+const clearGrinch = () => {
+  grinchTimers.forEach(clearTimeout);
+  grinchTimers = [];
+  grinchComing = false;
+  grinch.value = bare.value = robbed.value = false;
+};
+
+const runGrinch = async () => {
+  phase.value = "grinch";
+  await Promise.race([grinchImages, wait(2000)]);
+  grinch.value = true;
+  grinchTimers = [
+    setTimeout(() => {
+      bare.value = true;
+      navigator.vibrate?.([40, 30, 40]);
+    }, GRINCH_SWEEP),
+    // Хохот — вместе с «[Хе-хе-хе!]».
+    setTimeout(() => cackle.play(), GRINCH_CACKLE),
+    setTimeout(() => {
+      grinch.value = false;
+      robbed.value = true;
+    }, GRINCH_GONE),
+  ];
 };
 
 const finish = async () => {
@@ -283,6 +365,10 @@ const finish = async () => {
   if (!state.value?.me) {
     await wait(500);
     phase.value = "guest";
+    return;
+  }
+  if (grinchComing) {
+    await runGrinch();
     return;
   }
   phase.value = "dropping";
@@ -355,6 +441,7 @@ const todayOpen = computed(
 /** Админ трясёт сколько угодно — «Ещё раз» возвращает ёлку в начало. */
 const again = () => {
   cat.value = false;
+  clearGrinch();
   askMotion();
   hits.value = 0;
   stopSway();
@@ -472,10 +559,12 @@ const askMotion = () => {
 /** Тап или клик: ёлку толкают с той стороны, где нажали, — макушка качается
  *  от пальца. С клавиатуры места нет — тогда по очереди в разные стороны. */
 const onTreeTap = (e: MouseEvent) => {
-  primeMeow();
+  meow.prime();
   askMotion();
   const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
   hit(e.detail ? (e.clientX < box.left + box.width / 2 ? 1 : -1) : undefined);
+  // Гринч решается на первом ударе — хохот заводим, только если он придёт.
+  if (grinchComing) cackle.prime();
 };
 
 const close = () => {
@@ -501,6 +590,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   clearTimeout(catTimer);
+  grinchTimers.forEach(clearTimeout);
   cancelAnimationFrame(swayFrame);
   flushBoard();
   actx?.close().catch(() => {});
@@ -508,7 +598,18 @@ onUnmounted(() => {
   stopMotion();
 });
 
+// Гринч зачёркивает первое слово заголовка («Новогодняя») — ёлка остаётся.
+// Заголовок правится в админке, поэтому делим его, а не пишем по частям.
+const titleWords = computed(() => {
+  const [first = "", ...rest] = t.value.tree_title.split(" ");
+  return { first, rest: rest.length ? ` ${rest.join(" ")}` : "" };
+});
+
 const hint = computed(() => {
+  if (phase.value === "grinch")
+    return robbed.value
+      ? "Похоже, праздник отменяется… Закрой ёлку и открой заново — вдруг всё вернётся"
+      : "Кто это там крадётся?..";
   if (phase.value === "dropping") return "Сыплются…";
   if (phase.value === "gifts")
     return allOpen.value ? "" : "Открой подарки — нажми на каждый";
@@ -539,7 +640,12 @@ const hint = computed(() => {
           ×
         </button>
 
-        <h2 id="tree-title" class="display tree-title">{{ t.tree_title }}</h2>
+        <h2 id="tree-title" class="display tree-title">
+          <span class="tree-title-first" :class="{ 'is-crossed': robbed }">{{
+            titleWords.first
+          }}</span
+          >{{ titleWords.rest }}
+        </h2>
 
         <!-- Сцена: ёлка, снег с лап, подарки на земле -->
         <div
@@ -565,7 +671,7 @@ const hint = computed(() => {
             @click="onTreeTap"
           >
             <span ref="swayEl" class="tree-sway">
-              <TreeArt :shaking="hits > 0" />
+              <TreeArt :shaking="hits > 0" :bare="bare" />
             </span>
           </button>
 
@@ -606,6 +712,33 @@ const hint = computed(() => {
               src="/tree/cat-run.webp"
               width="400"
               height="216"
+              alt=""
+            />
+          </div>
+
+          <!-- Гринч: крадётся к ёлке, сгребает украшения, хохочет, удирает -->
+          <div v-if="grinch" class="thief" aria-hidden="true">
+            <img
+              class="thief-sneak"
+              src="/tree/thief-sneak.webp"
+              width="480"
+              height="503"
+              alt=""
+            />
+            <span class="thief-swipe" />
+            <img
+              class="thief-laugh"
+              src="/tree/thief-laugh.webp"
+              width="480"
+              height="546"
+              alt=""
+            />
+            <span class="thief-cackle">[Хе-хе-хе!]</span>
+            <img
+              class="thief-run"
+              src="/tree/thief-run.webp"
+              width="480"
+              height="300"
               alt=""
             />
           </div>
@@ -668,8 +801,14 @@ const hint = computed(() => {
         </div>
 
         <p
-          v-if="phase === 'ready' || phase === 'dropping' || phase === 'gifts'"
+          v-if="
+            phase === 'ready' ||
+            phase === 'grinch' ||
+            phase === 'dropping' ||
+            phase === 'gifts'
+          "
           class="tree-hint"
+          :class="{ 'is-robbed': robbed }"
           aria-live="polite"
         >
           {{ hint }}
@@ -871,6 +1010,47 @@ const hint = computed(() => {
   margin: 0 0 6px;
   font-size: 22px;
   font-weight: 600;
+}
+
+/* Гринч унёс праздник: «Новогодняя» зачёркнута крестом, «ёлка» осталась.
+   Два чёрных росчерка из угла в угол слова, один за другим: диагональ —
+   градиентом по коробке слова, так крест ровный при любой длине слова. */
+.tree-title-first {
+  position: relative;
+  display: inline-block;
+}
+
+.tree-title-first.is-crossed::before,
+.tree-title-first.is-crossed::after {
+  content: "";
+  position: absolute;
+  inset: 2px -4px 0;
+  background: linear-gradient(
+    var(--dir),
+    transparent calc(50% - 2.5px),
+    #111 calc(50% - 2px),
+    #111 calc(50% + 2px),
+    transparent calc(50% + 2.5px)
+  );
+  filter: drop-shadow(0 0 2px rgba(255, 240, 220, 0.35));
+  animation: cross-in 0.22s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+
+/* Снизу-слева вверх-вправо и сверху-слева вниз-вправо. */
+.tree-title-first.is-crossed::before {
+  --dir: to top right;
+}
+
+.tree-title-first.is-crossed::after {
+  --dir: to bottom right;
+  animation-delay: 0.2s;
+}
+
+/* Росчерк тянется слева направо. */
+@keyframes cross-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
 }
 
 /* ── Сцена ─────────────────────────────────── */
@@ -1486,6 +1666,217 @@ const hint = computed(() => {
   }
 }
 
+/* ── Гринч ─────────────────────────────────── */
+.thief {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.thief > * {
+  position: absolute;
+  display: block;
+}
+
+/* Ширины — в одном масштабе: на исходнике три позы нарисованы одним ростом. */
+.thief > img {
+  height: auto;
+}
+
+/* Крадётся слева к ёлке, покачиваясь на цыпочках. */
+.thief-sneak {
+  left: 6%;
+  bottom: 2%;
+  width: 44%;
+  animation: thief-sneak 1.25s linear both;
+}
+
+@keyframes thief-sneak {
+  0% {
+    opacity: 1;
+    transform: translateX(-130%) rotate(-3deg);
+  }
+  20% {
+    transform: translateX(-100%) translateY(-3%) rotate(3deg);
+  }
+  40% {
+    transform: translateX(-70%) rotate(-3deg);
+  }
+  60% {
+    transform: translateX(-40%) translateY(-3%) rotate(3deg);
+  }
+  80% {
+    opacity: 1;
+    transform: translateX(-10%) rotate(-2deg);
+  }
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+/* Украшения разом слетают с ёлки в мешок: цветные искры стягиваются вниз
+   влево, туда, где стоит Гринч. */
+.thief-swipe {
+  left: 14%;
+  right: 14%;
+  top: 4%;
+  bottom: 16%;
+  background:
+    radial-gradient(
+      circle at 50% 4%,
+      rgba(255, 220, 120, 0.95) 0 6px,
+      transparent 12px
+    ),
+    radial-gradient(
+      circle at 30% 30%,
+      rgba(255, 120, 100, 0.9) 0 5px,
+      transparent 10px
+    ),
+    radial-gradient(
+      circle at 68% 38%,
+      rgba(255, 220, 120, 0.9) 0 5px,
+      transparent 10px
+    ),
+    radial-gradient(
+      circle at 40% 58%,
+      rgba(255, 120, 100, 0.9) 0 6px,
+      transparent 11px
+    ),
+    radial-gradient(
+      circle at 74% 70%,
+      rgba(255, 220, 120, 0.9) 0 5px,
+      transparent 10px
+    ),
+    radial-gradient(
+      circle at 22% 78%,
+      rgba(255, 220, 120, 0.9) 0 5px,
+      transparent 10px
+    );
+  filter: drop-shadow(0 0 5px rgba(255, 220, 140, 0.9));
+  transform-origin: 8% 96%;
+  animation: thief-swipe 0.6s cubic-bezier(0.6, 0, 0.9, 0.6) 1.05s both;
+}
+
+@keyframes thief-swipe {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  25% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.08);
+  }
+}
+
+/* С полным мешком хохочет — трясётся от смеха. */
+.thief-laugh {
+  left: 10%;
+  bottom: 2%;
+  width: 37%;
+  animation: thief-laugh 1.55s linear 1.2s both;
+}
+
+@keyframes thief-laugh {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  6% {
+    opacity: 1;
+  }
+  20%,
+  40%,
+  60%,
+  80% {
+    transform: translateY(-2%) rotate(-2deg);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateY(1%) rotate(2deg);
+  }
+  95% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+/* Хохот — системной строкой из книги, как «[Мяу!]» у кота. */
+.thief-cackle {
+  left: 30%;
+  top: 54%;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: #d8f5b8;
+  white-space: nowrap;
+  text-shadow:
+    0 0 10px rgba(124, 193, 66, 0.95),
+    0 0 24px rgba(124, 193, 66, 0.55);
+  animation: thief-cackle 1.4s ease-out 1.35s both;
+}
+
+@keyframes thief-cackle {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(6deg);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1.15) rotate(4deg);
+  }
+  24% {
+    transform: scale(1) rotate(6deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) rotate(6deg);
+  }
+}
+
+/* Удирает вправо, мешок за спиной. */
+.thief-run {
+  left: 0%;
+  bottom: 4%;
+  width: 61%;
+  animation: thief-run 0.42s cubic-bezier(0.6, 0, 1, 1) 2.75s both;
+}
+
+@keyframes thief-run {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  1% {
+    opacity: 1;
+    transform: scaleX(0.94);
+  }
+  20% {
+    transform: translateX(-4%) scaleX(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(180%) skewX(-12deg);
+  }
+}
+
 /* ── Удары и подсказка ─────────────────────── */
 .hits {
   display: flex;
@@ -1514,6 +1905,12 @@ const hint = computed(() => {
   margin: 8px 0 0;
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.tree-hint.is-robbed {
+  font-size: 14px;
+  color: #fff3dc;
+  animation: result-in 0.5s ease both;
 }
 
 /* ── Итог ──────────────────────────────────── */

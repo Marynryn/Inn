@@ -11,3 +11,14 @@ cat-peek.webp, cat-run.webp, cat-fall.webp — кот, вырезан из вт�
 cat-meow.wav — «Meow», IgnasD, OpenGameArt, https://opengameart.org/content/meow,
   лицензия CC0. Перекодирован из ogg в wav (моно, 22 кГц) и выровнен по громкости:
   ogg не играют старые iPhone.
+
+tree-bare.webp — голая ёлка для Гринча; сгенерировала Marynryn в ChatGPT 01.12.2026,
+  уменьшена до высоты 792 и поставлена в холст 600×840 по низу, чтобы макушка
+  пришлась туда, где у tree-shake.webp звезда.
+
+thief-sneak.webp, thief-laugh.webp, thief-run.webp — кот-воришка («Гринч»); три позы
+  с одного листа, который сгенерировала Marynryn в ChatGPT 01.12.2026.
+
+grinch-laugh.wav — «Evil Laugh 2», AntumDeluge, OpenGameArt,
+  https://opengameart.org/content/evil-laugh-2, лицензия CC0. Перекодирован из ogg
+  в wav (моно, 22 кГц), тишина по краям обрезана, выровнен по пику.

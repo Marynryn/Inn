@@ -104,6 +104,13 @@ const saveSettings = async () => {
 };
 
 const treeOpen = ref(false);
+// «Позвать Гринча» — та же ёлка, но Гринч приходит наверняка: посмотреть
+// сценку, не дожидаясь редкой удачи.
+const treeGrinch = ref(false);
+const openTree = (grinch: boolean) => {
+  treeGrinch.value = grinch;
+  treeOpen.value = true;
+};
 
 // ── Редкости ──────────────────────────────────
 // Свои у ивента: название, цвет, шанс на титул. Чем шанс меньше, тем
@@ -339,8 +346,10 @@ const when = (raw: string) =>
       складывается титул. Его берут целиком, ставят одно его слово в свой титул
       или оставляют свой; сменённый пропадает. Взятый держится до полуночи по
       Москве, потом в профиле его можно снять и надеть обратно. Трясти — раз в
-      день; админ трясёт без счёта. «Ивент закончен» прячет ёлку, а надетые
-      титулы оставляет у имён.
+      день; админ трясёт без счёта. Изредка, как и кот, вместо подарков
+      прибегает Гринч и уносит украшения — встряска при этом не тратится: закрыл
+      окно, открыл заново, и ёлка снова нарядная. «Ивент закончен» прячет ёлку,
+      а надетые титулы оставляет у имён.
     </p>
 
     <p v-if="data" class="tree-stats">
@@ -404,15 +413,28 @@ const when = (raw: string) =>
         v-if="data?.settings.mode !== 'off'"
         class="btn btn--ghost"
         type="button"
-        @click="treeOpen = true"
+        @click="openTree(false)"
       >
         Открыть ёлку
+      </button>
+      <button
+        v-if="data?.settings.mode !== 'off'"
+        class="btn btn--ghost"
+        type="button"
+        @click="openTree(true)"
+      >
+        Позвать Гринча
       </button>
     </div>
     <p v-if="saveMsg" class="result-msg">{{ saveMsg }}</p>
     <p v-if="saveError" class="err-msg">{{ saveError }}</p>
 
-    <TreeModal v-if="treeOpen" @close="treeOpen = false" @shaken="refresh()" />
+    <TreeModal
+      v-if="treeOpen"
+      :grinch="treeGrinch"
+      @close="treeOpen = false"
+      @shaken="refresh()"
+    />
 
     <hr class="section-divider" />
 
