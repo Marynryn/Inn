@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatHours } from "~/composables/useReadingStats";
+import { pluralize } from "~/composables/useVolumes";
 
 const { data: settings } = await useFetch("/api/settings");
 
@@ -80,6 +81,14 @@ onMounted(() => {
 const { load } = useReadProgress();
 const { volumes, totalChapters, chaptersLabel, chapterRange, getBadge } =
   useVolumes(chapters);
+
+// «Глав в неделю» из админки — свободный текст: «8», «2–3». Подпись под ним
+// согласуем с последним числом: «8 глав», «2–3 главы».
+const weekSchedule = computed(() => settings.value?.update_schedule || "2–3");
+const weekScheduleLabel = computed(() => {
+  const last = weekSchedule.value.match(/\d+(?!.*\d)/)?.[0];
+  return last ? pluralize(Number(last), "глава", "главы", "глав") : "глав";
+});
 
 // Сервер рисует главную для гостя без закладки. Вход и закладка иногда
 // приходят раньше, чем страница оживёт, — и сборка Vue натягивала гостевую
@@ -303,8 +312,8 @@ useSeoMeta({
             >текущий диапазон
           </div>
           <div>
-            <b class="display">{{ settings?.update_schedule || "2–3" }}</b
-            >главы в неделю
+            <b class="display">{{ weekSchedule }}</b
+            >{{ weekScheduleLabel }} в неделю
           </div>
         </div>
       </div>
